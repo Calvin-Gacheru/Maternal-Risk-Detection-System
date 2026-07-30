@@ -12,7 +12,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 import database as db
-from sms_service import (
+from email_service import (
     send_missed_appointment_sms,
     send_appointment_reminder,
     send_nurse_alert,

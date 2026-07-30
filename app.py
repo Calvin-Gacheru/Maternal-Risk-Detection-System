@@ -4,21 +4,24 @@ Maternal Risk Detection System — Streamlit Dashboard
 Run with:  streamlit run app.py
 """
 
-# type: ignore
 import re
 import uuid
 from datetime import date, timedelta
 
 import pandas as pd
-import plotly.express as px # type: ignore
-import plotly.graph_objects as go # type: ignore
-import streamlit as st # type: ignore
+import plotly.express as px 
+import plotly.graph_objects as go 
+import streamlit as st 
 
 import database as db
 from model import predict, load_model, train_model
-from sms_service import send_post_visit_sms, send_appointment_reminder
+from email_service import (
+    send_post_visit_email,
+    send_appointment_reminder_email,
+    send_missed_appointment_email,
+)
 
-# ── Page Config ────────────────────────────────────────────────────────────────
+# Page Config 
 st.set_page_config(
     page_title="Maternal Risk Detection System",
     page_icon="🤰",
@@ -26,10 +29,10 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# ── Bootstrap DB & Model ──────────────────────────────────────────────────────
+# Bootstrap DB & Model 
 db.init_db()
 
-@st.cache_resource(show_spinner="🧠 Loading AI model …")
+@st.cache_resource(show_spinner="Loading AI model …")
 def get_model():
     return load_model()
 
@@ -168,9 +171,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
 # SIDEBAR
-# ═══════════════════════════════════════════════════════════════════════════════
 with st.sidebar:
     st.markdown("## 🤰 MamaGuard")
     st.markdown("*Maternal Risk Detection System*")
@@ -179,26 +180,26 @@ with st.sidebar:
     page = st.radio(
         "Navigate",
         ["📊 Dashboard", "➕ New Visit", "👩 Patient Records",
-         "📅 Appointments", "📱 SMS Log", "⚙️ Settings"],
+         "📅 Appointments", "📱 Email Log", "⚙️ Settings"],
         label_visibility="collapsed",
     )
     st.divider()
 
     if not model_ready:
-        if st.button("🧠 Train AI Model", use_container_width=True):
+        if st.button("Train AI Model", use_container_width=True):
             with st.spinner("Training model on synthetic data …"):
                 train_model()
                 st.cache_resource.clear()
             st.success("Model trained!")
             st.rerun()
     else:
-        st.success("✅ AI model ready")
+        st.success("AI model ready")
 
     st.markdown("""
     <div style="font-size:11px;color:#a5b4fc;margin-top:20px">
     Built for Kenyan maternal health.<br>
     Powered by XGBoost + SHAP.<br>
-    SMS via Africa's Talking.
+    Email via SMTP.
     </div>
     """, unsafe_allow_html=True)
 
@@ -415,6 +416,7 @@ elif page == "➕ New Visit":
             with col1:
                 full_name  = st.text_input("Full Name *", placeholder="Jane Doe")
                 phone      = st.text_input("Phone Number *", placeholder="+254712345678")
+                email      = st.text_input("Email Address *", placeholder="jane.doe@example.com")
                 age        = st.number_input("Age (years) *", 14, 55, 25)
             with col2:
                 weeks_preg = st.number_input("Weeks Pregnant", 0, 42, 20)
@@ -423,13 +425,17 @@ elif page == "➕ New Visit":
 
             submitted = st.form_submit_button("💾 Save Patient", use_container_width=True)
             if submitted:
-                if not full_name or not phone:
-                    st.error("Name and phone are required.")
+                email_valid = re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email or "")
+                if not full_name or not phone or not email:
+                    st.error("Name, phone, and email are required.")
+                elif not email_valid:
+                    st.error("Please enter a valid email address.")
                 else:
                     pid = str(uuid.uuid4())[:8].upper()
                     db.upsert_patient(
                         pid, full_name, phone, age,
                         weeks_preg, prev_preg, fam_htn,
+                        email=email,
                     )
                     st.success(f"✅ Patient registered! ID: **{pid}**")
                     st.info("Go to 'Vitals Entry' tab to record this visit.")
@@ -530,11 +536,11 @@ elif page == "➕ New Visit":
                     )
 
                     # Send SMS to patient
-                    if patient.get("phone"):
-                        send_post_visit_sms(
+                    if patient.get("email"):
+                        send_post_visit_email(
                             patient["patient_id"],
                             patient["full_name"],
-                            patient["phone"],
+                            patient["email"],
                             next_date,
                         )
 
@@ -592,7 +598,7 @@ elif page == "➕ New Visit":
                     """, unsafe_allow_html=True)
 
                     st.success(f"✅ Visit saved. Next appointment auto-booked: **{next_date}**. "
-                               f"SMS sent to {patient['full_name']}.")
+                               f"Email sent to {patient['full_name']}.")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -741,12 +747,11 @@ elif page == "📅 Appointments":
                 if st.button("❌ Mark Missed", use_container_width=True):
                     db.mark_appointment_missed(appt["appt_id"])
                     patient = db.get_patient(appt["patient_id"])
-                    if patient and patient.get("phone"):
-                        from sms_service import send_missed_appointment_sms
-                        send_missed_appointment_sms(
-                            appt["patient_id"], appt["full_name"], patient["phone"]
+                    if patient and patient.get("email"):
+                        send_missed_appointment_email(
+                            appt["patient_id"], appt["full_name"], patient["email"]
                         )
-                    st.warning("Marked as missed. SMS sent to patient.")
+                    st.warning("Marked as missed. Email sent to patient.")
                     st.rerun()
 
     with tab_new:
@@ -763,42 +768,39 @@ elif page == "📅 Appointments":
                 if st.form_submit_button("Book & Send Reminder", use_container_width=True):
                     p = p_opts[sel_p]
                     db.schedule_appointment(p["patient_id"], str(appt_date), reason)
-                    if p.get("phone"):
-                        send_appointment_reminder(
-                            p["patient_id"], p["full_name"], p["phone"], str(appt_date)
+                    if p.get("email"):
+                        send_appointment_reminder_email(
+                            p["patient_id"], p["full_name"], p["email"], str(appt_date)
                         )
-                    st.success(f"✅ Appointment booked for {str(appt_date)}. Reminder SMS sent.")
-
-
+                    st.success(f"✅ Appointment booked for {str(appt_date)}. Reminder email sent.")
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE: SMS LOG
 # ═══════════════════════════════════════════════════════════════════════════════
-elif page == "📱 SMS Log":
-    st.markdown('<div class="section-header">📱 SMS Communication Log</div>',
+elif page == "📧 Email Log":
+    st.markdown('<div class="section-header">📧 Email Communication Log</div>',
                 unsafe_allow_html=True)
 
-    logs = db.get_sms_log()
+    logs = db.get_email_log()
     if not logs:
-        st.info("No SMS messages sent yet.")
+        st.info("No emails sent yet.")
     else:
         df = pd.DataFrame(logs)
         df["status_icon"] = df["status"].map(
             {"sent": "✅", "mock_success": "🔵", "failed": "❌", "queued": "⏳"}
         )
         st.dataframe(
-            df[["sent_at", "patient_id", "phone", "message_type", "status_icon", "message_body"]],
+            df[["sent_at", "patient_id", "email", "message_type", "status_icon", "subject"]],
             use_container_width=True,
             hide_index=True,
             column_config={
                 "sent_at":      "Time",
                 "patient_id":   "Patient ID",
-                "phone":        "Phone",
+                "email":        "Email",
                 "message_type": "Type",
                 "status_icon":  "Status",
-                "message_body": st.column_config.TextColumn("Message", width="large"),
+                "subject":      st.column_config.TextColumn("Subject", width="large"),
             },
         )
-
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE: SETTINGS
@@ -807,8 +809,8 @@ elif page == "⚙️ Settings":
     st.markdown('<div class="section-header">⚙️ System Settings</div>',
                 unsafe_allow_html=True)
 
-    tab_model, tab_seed, tab_sms = st.tabs(
-        ["🧠 Model", "🌱 Seed Demo Data", "📱 SMS Config"]
+    tab_model, tab_seed, tab_email = st.tabs(
+        ["🧠 Model", "🌱 Seed Demo Data", "� Email Config"]
     )
 
     with tab_model:
@@ -882,21 +884,23 @@ elif page == "⚙️ Settings":
             st.success(f"✅ {n_demo} demo patients seeded!")
             st.rerun()
 
-    with tab_sms:
+    with tab_email:
         st.markdown("""
-        **Configure Africa's Talking credentials:**
+        **Configure SMTP credentials:**
 
         Set these in a `.env` file in the project root:
-        ```env
-        AT_USERNAME=your_username
-        AT_API_KEY=your_api_key
-        CLINIC_PHONE=+254700000000
-        NURSE_PHONES=+254700000001,+254700000002
-        ```
+```env
+        SMTP_HOST=smtp.gmail.com
+        SMTP_PORT=587
+        SMTP_USERNAME=your_username@example.com
+        SMTP_PASSWORD=your_app_password
+        SMTP_USE_TLS=true
+        CLINIC_EMAIL=clinic@example.com
+```
 
-        - [Get free Sandbox API key →](https://account.africastalking.com)
-        - Sandbox messages are visible in the AT dashboard simulator
-        - Without credentials, SMS are printed to the terminal (mock mode)
+        - Use an app-specific password if your provider requires 2FA (e.g. Gmail App Passwords)
+        - Without credentials, emails are printed to the terminal (mock mode)
         """)
-        st.info("🔵 Current mode: **MOCK** (no AT credentials detected). "
-                "SMS are logged to the database and printed to terminal.")
+        st.info("🔵 Current mode: **MOCK** (no SMTP credentials detected). "
+                "Emails are logged to the database and printed to terminal.")
+
