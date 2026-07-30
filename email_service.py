@@ -17,7 +17,14 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 
+from dotenv import load_dotenv
+
 import database as db
+
+# Load SMTP credentials from a .env file into the environment. Without this the
+# os.getenv() calls below always see empty values and the service silently stays
+# in MOCK mode (emails printed to terminal, never actually sent).
+load_dotenv()
 
 SMTP_HOST     = os.getenv("SMTP_HOST", "")
 SMTP_PORT     = int(os.getenv("SMTP_PORT", "587"))
@@ -91,3 +98,16 @@ def send_missed_appointment_email(patient_id, full_name, to_email):
     )
     status = _send_email(to_email, subject, body)
     db.log_email(patient_id, to_email, "missed_appointment", subject, body, status)
+
+
+def send_nurse_alert_email(nurse_email, patient_name, patient_id, missed_count):
+    subject = "MamaGuard — Nurse Alert: Repeated Missed Appointments"
+    body = (
+        f"Attention Clinical Team,\n\n"
+        f"Patient {patient_name} (ID: {patient_id}) has missed {missed_count} "
+        f"consecutive appointments and may need urgent follow-up.\n\n"
+        f"Please review this patient's records and arrange outreach.\n\n"
+        f"— MamaGuard Maternal Health System"
+    )
+    status = _send_email(nurse_email, subject, body)
+    db.log_email(patient_id, nurse_email, "nurse_alert", subject, body, status)

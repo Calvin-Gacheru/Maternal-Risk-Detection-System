@@ -1,10 +1,11 @@
 """
 Background Scheduler — APScheduler
 Runs two daily jobs:
-  1. 17:00 — Check for missed appointments, send SMS + nurse alerts
+  1. 17:00 — Check for missed appointments, send email + nurse alerts
   2. 09:00 — Send appointment reminders for next 3 days
 """
 
+import os
 import logging
 from datetime import date, timedelta
 
@@ -13,16 +14,17 @@ from apscheduler.triggers.cron import CronTrigger
 
 import database as db
 from email_service import (
-    send_missed_appointment_sms,
-    send_appointment_reminder,
-    send_nurse_alert,
+    send_missed_appointment_email,
+    send_appointment_reminder_email,
+    send_nurse_alert_email,
 )
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
 
-NURSE_PHONES = [p.strip() for p in
-                __import__("os").getenv("NURSE_PHONES", "+254700000001").split(",")]
+NURSE_EMAILS = [e.strip() for e in
+                os.getenv("NURSE_EMAILS", "nurse@mamaguard.local").split(",")
+                if e.strip()]
 CONSECUTIVE_MISS_THRESHOLD = 3
 
 
@@ -34,7 +36,7 @@ def job_check_missed_appointments():
     with db.get_conn() as conn:
         overdue = conn.execute(
             """SELECT a.appt_id, a.patient_id, a.scheduled_date,
-                      p.full_name, p.phone
+                      p.full_name, p.email
                FROM appointments a
                JOIN patients p ON a.patient_id = p.patient_id
                WHERE a.scheduled_date < ?
@@ -46,19 +48,20 @@ def job_check_missed_appointments():
         appt_id    = row["appt_id"]
         patient_id = row["patient_id"]
         name       = row["full_name"]
-        phone      = row["phone"]
+        email      = row["email"]
 
         db.mark_appointment_missed(appt_id)
-        send_missed_appointment_sms(patient_id, name, phone)
+        if email:
+            send_missed_appointment_email(patient_id, name, email)
         log.info(f"  Missed: {name} (appt {appt_id})")
 
     # Check for patients with >= 3 consecutive misses → nurse alert
     repeat_missers = db.get_patients_with_consecutive_misses(CONSECUTIVE_MISS_THRESHOLD)
     for patient in repeat_missers:
         log.warning(f"  ⚠️  {patient['full_name']} has {patient['missed_count']} misses!")
-        for nurse_phone in NURSE_PHONES:
-            send_nurse_alert(
-                nurse_phone,
+        for nurse_email in NURSE_EMAILS:
+            send_nurse_alert_email(
+                nurse_email,
                 patient["full_name"],
                 patient["patient_id"],
                 patient["missed_count"],
@@ -70,10 +73,12 @@ def job_send_reminders():
     log.info("🔔 Sending appointment reminders …")
     upcoming = db.get_upcoming_appointments(days_ahead=3)
     for appt in upcoming:
-        send_appointment_reminder(
+        if not appt.get("email"):
+            continue
+        send_appointment_reminder_email(
             appt["patient_id"],
             appt["full_name"],
-            appt["phone"],
+            appt["email"],
             appt["scheduled_date"],
         )
         log.info(f"  Reminder sent to {appt['full_name']} for {appt['scheduled_date']}")

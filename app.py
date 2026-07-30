@@ -180,13 +180,13 @@ with st.sidebar:
     page = st.radio(
         "Navigate",
         ["📊 Dashboard", "➕ New Visit", "👩 Patient Records",
-         "📅 Appointments", "📱 Email Log", "⚙️ Settings"],
+         "📅 Appointments", "📧 Email Log", "⚙️ Settings"],
         label_visibility="collapsed",
     )
     st.divider()
 
     if not model_ready:
-        if st.button("Train AI Model", use_container_width=True):
+        if st.button("Train AI Model", width="stretch"):
             with st.spinner("Training model on synthetic data …"):
                 train_model()
                 st.cache_resource.clear()
@@ -254,7 +254,7 @@ def shap_chart(shap_reasons: dict):
         font=dict(size=12),
         xaxis=dict(zeroline=True, zerolinecolor="#e5e7eb"),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def trend_chart(visits: list[dict], patient_name: str):
@@ -293,7 +293,7 @@ def trend_chart(visits: list[dict], patient_name: str):
         legend=dict(orientation="h", y=-0.2),
         margin=dict(l=10, r=10, t=50, b=10),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -394,7 +394,7 @@ if page == "📊 Dashboard":
                 height=280, margin=dict(l=0, r=0, t=20, b=0),
                 showlegend=False, paper_bgcolor="rgba(0,0,0,0)",
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
         else:
             st.info("No predictions yet. Run a new visit first.")
 
@@ -423,7 +423,7 @@ elif page == "➕ New Visit":
                 prev_preg  = st.number_input("Previous Pregnancies", 0, 10, 0)
                 fam_htn    = st.checkbox("Family History of Hypertension")
 
-            submitted = st.form_submit_button("💾 Save Patient", use_container_width=True)
+            submitted = st.form_submit_button("💾 Save Patient", width="stretch")
             if submitted:
                 email_valid = re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email or "")
                 if not full_name or not phone or not email:
@@ -464,10 +464,26 @@ elif page == "➕ New Visit":
                 diastolic = st.number_input("Diastolic BP (mmHg) *", 40, 140, 80)
             with col2:
                 bs        = st.number_input("Blood Sugar (mmol/L) *", 3.0, 20.0, 7.5, 0.1)
-                body_temp = st.number_input("Body Temp (°F) *", 95.0, 105.0, 98.2, 0.1)
+                body_temp = st.number_input("Body Temp (°C) *", 35.0, 40.0, 36.8, 0.1)
             with col3:
                 heart_rate  = st.number_input("Heart Rate (bpm) *", 40, 160, 76)
                 weight_kg   = st.number_input("Weight (kg)", 35.0, 150.0, 65.0, 0.5)
+                height_cm   = st.number_input("Height (cm)", 140.0, 200.0, 165.0, 0.5)
+
+                # Real time bmi calculation
+                if weight_kg and height_cm:
+                    bmi = weight_kg / (height_cm / 100) ** 2
+                else:
+                    bmi = None
+
+                # Display the bmi
+                if bmi:
+                    st.markdown(f"**BMI:** {bmi:.1f} kg/m²")
+
+                # Show is BMI is in the healthy range
+                if bmi and (bmi < 18.5 or bmi > 24.9):
+                    st.warning(f"⚠️ BMI {bmi:.1f} is outside the healthy range (18.5–24.9).")
+            
                 proteinuria = st.checkbox("Proteinuria Detected?")
 
             notes = st.text_area("Clinical Notes", placeholder="Any observations…", height=80)
@@ -487,7 +503,7 @@ elif page == "➕ New Visit":
 
             st.divider()
 
-            if st.button("🚀 Save Visit & Run AI Assessment", use_container_width=True,
+            if st.button("🚀 Save Visit & Run AI Assessment", width="stretch",
                           type="primary"):
                 if not model_ready:
                     st.error("Model not ready. Go to Settings and train the model first.")
@@ -661,7 +677,7 @@ elif page == "👩 Patient Records":
                         ]]
                         df_v.columns = ["Date", "Systolic", "Diastolic",
                                          "Blood Sugar", "HR", "Weight kg"]
-                        st.dataframe(df_v, use_container_width=True, hide_index=True)
+                        st.dataframe(df_v, width="stretch", hide_index=True)
                 else:
                     st.info("No visit history for this patient.")
 
@@ -739,12 +755,12 @@ elif page == "📅 Appointments":
             appt = opts[sel]
             c1, c2 = st.columns(2)
             with c1:
-                if st.button("✅ Mark Attended", use_container_width=True):
+                if st.button("✅ Mark Attended", width="stretch"):
                     db.mark_appointment_attended(appt["appt_id"])
                     st.success("Marked as attended!")
                     st.rerun()
             with c2:
-                if st.button("❌ Mark Missed", use_container_width=True):
+                if st.button("❌ Mark Missed", width="stretch"):
                     db.mark_appointment_missed(appt["appt_id"])
                     patient = db.get_patient(appt["patient_id"])
                     if patient and patient.get("email"):
@@ -765,7 +781,7 @@ elif page == "📅 Appointments":
                 appt_date = st.date_input("Appointment Date",
                                            value=date.today() + timedelta(days=7))
                 reason    = st.text_input("Reason", "Antenatal follow-up")
-                if st.form_submit_button("Book & Send Reminder", use_container_width=True):
+                if st.form_submit_button("Book & Send Reminder", width="stretch"):
                     p = p_opts[sel_p]
                     db.schedule_appointment(p["patient_id"], str(appt_date), reason)
                     if p.get("email"):
@@ -790,7 +806,7 @@ elif page == "📧 Email Log":
         )
         st.dataframe(
             df[["sent_at", "patient_id", "email", "message_type", "status_icon", "subject"]],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             column_config={
                 "sent_at":      "Time",
@@ -810,13 +826,13 @@ elif page == "⚙️ Settings":
                 unsafe_allow_html=True)
 
     tab_model, tab_seed, tab_email = st.tabs(
-        ["🧠 Model", "🌱 Seed Demo Data", "� Email Config"]
+        ["🧠 Model", "🌱 Seed Demo Data", "📧 Email Config"]
     )
 
     with tab_model:
         st.markdown("**Retrain the AI model on fresh synthetic data:**")
         n_samples = st.slider("Training samples", 500, 3000, 1500, 100)
-        if st.button("🔁 Retrain Model", use_container_width=True, type="primary"):
+        if st.button("🔁 Retrain Model", width="stretch", type="primary"):
             from data_generator import generate_maternal_dataset
             with st.spinner("Training …"):
                 df_train = generate_maternal_dataset(n_samples)
@@ -837,7 +853,7 @@ elif page == "⚙️ Settings":
     with tab_seed:
         st.markdown("**Populate the database with demo patients for testing:**")
         n_demo = st.slider("Number of demo patients", 5, 50, 10)
-        if st.button("🌱 Seed Demo Patients", use_container_width=True):
+        if st.button("🌱 Seed Demo Patients", width="stretch"):
             import random
             FIRST_NAMES = ["Amina","Wanjiku","Aisha","Grace","Mary","Fatuma","Joyce","Esther","Lilian","Zawadi"]
             LAST_NAMES  = ["Mwangi","Odhiambo","Kamau","Kimani","Otieno","Njenga","Wanjiru","Achieng","Njoroge","Hassan"]

@@ -1,7 +1,7 @@
 # type: ignore
 """
 Database Layer — SQLite
-Tables: patients, visits, predictions, appointments, sms_log
+Tables: patients, visits, predictions, appointments, email_log
 """
 
 import sqlite3
@@ -46,6 +46,7 @@ def init_db():
                 patient_id      TEXT PRIMARY KEY,
                 full_name       TEXT NOT NULL,
                 phone           TEXT,
+                email           TEXT,
                 age             INTEGER,
                 weeks_pregnant  INTEGER DEFAULT 0,
                 prev_pregnancies INTEGER DEFAULT 0,
@@ -63,6 +64,8 @@ def init_db():
                 body_temp       REAL,
                 heart_rate      INTEGER,
                 weight_kg       REAL,
+                height_cm       REAL,
+                bmi             REAL,
                 proteinuria     INTEGER DEFAULT 0,
                 notes           TEXT,
                 created_at      TEXT DEFAULT (datetime('now'))
@@ -90,40 +93,63 @@ def init_db():
                 created_at      TEXT DEFAULT (datetime('now'))
             );
 
-            CREATE TABLE IF NOT EXISTS sms_log (
-                sms_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            CREATE TABLE IF NOT EXISTS email_log (
+                email_id        INTEGER PRIMARY KEY AUTOINCREMENT,
                 patient_id      TEXT,
-                phone           TEXT,
+                email           TEXT,
                 message_type    TEXT,
+                subject         TEXT,
                 message_body    TEXT,
                 status          TEXT DEFAULT 'queued',
                 sent_at         TEXT DEFAULT (datetime('now'))
             );
             """
         )
+        _run_migrations(conn)
+
+
+def _run_migrations(conn) -> None:
+    """Apply idempotent schema migrations to databases created before a column existed.
+
+    CREATE TABLE IF NOT EXISTS never alters an existing table, so pre-existing
+    databases (e.g. those built before the SMS→email switch) are patched here.
+    """
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(patients)")}
+    if "email" not in cols:
+        conn.execute("ALTER TABLE patients ADD COLUMN email TEXT")
+
+    # Height & BMI added to visits after the initial release.
+    visit_cols = {row["name"] for row in conn.execute("PRAGMA table_info(visits)")}
+    for col in ("height_cm", "bmi"):
+        if col not in visit_cols:
+            conn.execute(f"ALTER TABLE visits ADD COLUMN {col} REAL")
+
+    # Legacy table from the pre-email (SMS) design — superseded by email_log.
+    conn.execute("DROP TABLE IF EXISTS sms_log")
 
 
 # ── Patient CRUD ─────────────────────────────────────────────────────────────
 
 def upsert_patient(patient_id, full_name, phone, age,
                    weeks_pregnant=0, prev_pregnancies=0,
-                   family_hypertension=False) -> None:
+                   family_hypertension=False, email=None) -> None:
     with get_conn() as conn:
         conn.execute(
             """INSERT INTO patients
                (patient_id, full_name, phone, age, weeks_pregnant,
-                prev_pregnancies, family_hypertension)
-               VALUES (?,?,?,?,?,?,?)
+                prev_pregnancies, family_hypertension, email)
+               VALUES (?,?,?,?,?,?,?,?)
                ON CONFLICT(patient_id) DO UPDATE SET
                  full_name=excluded.full_name,
                  phone=excluded.phone,
                  age=excluded.age,
                  weeks_pregnant=excluded.weeks_pregnant,
                  prev_pregnancies=excluded.prev_pregnancies,
-                 family_hypertension=excluded.family_hypertension
+                 family_hypertension=excluded.family_hypertension,
+                 email=excluded.email
             """,
             (patient_id, full_name, phone, age, weeks_pregnant,
-             prev_pregnancies, int(family_hypertension)),
+             prev_pregnancies, int(family_hypertension), email),
         )
 
 
@@ -147,15 +173,16 @@ def list_patients() -> list[dict]:
 
 def save_visit(patient_id, systolic_bp, diastolic_bp, blood_sugar,
                body_temp, heart_rate, weight_kg=None,
-               proteinuria=False, notes="") -> int:
+               proteinuria=False, notes="", height_cm=None, bmi=None) -> int:
     with get_conn() as conn:
         cur = conn.execute(
             """INSERT INTO visits
                (patient_id, systolic_bp, diastolic_bp, blood_sugar,
-                body_temp, heart_rate, weight_kg, proteinuria, notes)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
+                body_temp, heart_rate, weight_kg, height_cm, bmi,
+                proteinuria, notes)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
             (patient_id, systolic_bp, diastolic_bp, blood_sugar,
-             body_temp, heart_rate, weight_kg,
+             body_temp, heart_rate, weight_kg, height_cm, bmi,
              int(proteinuria), notes),
         )
     return cur.lastrowid
@@ -255,7 +282,7 @@ def mark_appointment_missed(appt_id: int):
 def get_patients_with_consecutive_misses(threshold: int = 3) -> list[dict]:
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT p.patient_id, p.full_name, p.phone,
+            """SELECT p.patient_id, p.full_name, p.phone, p.email,
                       COUNT(a.appt_id) AS missed_count
                FROM patients p
                JOIN appointments a ON p.patient_id = a.patient_id
@@ -273,7 +300,7 @@ def get_upcoming_appointments(days_ahead: int = 7) -> list[dict]:
     today  = date.today().isoformat()
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT a.*, p.full_name, p.phone FROM appointments a
+            """SELECT a.*, p.full_name, p.phone, p.email FROM appointments a
                JOIN patients p ON a.patient_id = p.patient_id
                WHERE a.scheduled_date BETWEEN ? AND ?
                AND a.status = 'scheduled'
@@ -283,28 +310,29 @@ def get_upcoming_appointments(days_ahead: int = 7) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-# ── SMS Log ───────────────────────────────────────────────────────────────────
+# ── Email Log ─────────────────────────────────────────────────────────────────
 
-def log_sms(patient_id, phone, message_type, message_body, status="queued"):
+def log_email(patient_id, email, message_type, subject, message_body,
+              status="queued"):
     with get_conn() as conn:
         conn.execute(
-            """INSERT INTO sms_log
-               (patient_id, phone, message_type, message_body, status)
-               VALUES (?,?,?,?,?)""",
-            (patient_id, phone, message_type, message_body, status),
+            """INSERT INTO email_log
+               (patient_id, email, message_type, subject, message_body, status)
+               VALUES (?,?,?,?,?,?)""",
+            (patient_id, email, message_type, subject, message_body, status),
         )
 
 
-def get_sms_log(patient_id: str = None) -> list[dict]:
+def get_email_log(patient_id: str = None) -> list[dict]:
     with get_conn() as conn:
         if patient_id:
             rows = conn.execute(
-                "SELECT * FROM sms_log WHERE patient_id=? ORDER BY sent_at DESC",
+                "SELECT * FROM email_log WHERE patient_id=? ORDER BY sent_at DESC",
                 (patient_id,),
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT * FROM sms_log ORDER BY sent_at DESC LIMIT 50"
+                "SELECT * FROM email_log ORDER BY sent_at DESC LIMIT 50"
             ).fetchall()
     return [dict(r) for r in rows]
 
