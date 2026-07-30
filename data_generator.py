@@ -1,3 +1,4 @@
+# type: ignore
 """
 Data Generator for Maternal Health Risk System
 Generates synthetic data matching the Kaggle 'Maternal Health Risk Data' distribution.

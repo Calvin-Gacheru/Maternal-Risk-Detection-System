@@ -1,3 +1,4 @@
+# type: ignore
 """
 AI Risk Prediction Model
 - Primary: XGBoost classifier (falls back to RandomForest if XGBoost unavailable)
@@ -65,7 +66,7 @@ ACTION_MAP = {
 }
 
 
-# ── Feature Engineering ───────────────────────────────────────────────────────
+# Feature Engineering
 
 def engineer_features(
     age, systolic_bp, diastolic_bp, blood_sugar,
@@ -96,7 +97,7 @@ def engineer_features(
     return pd.DataFrame([row])
 
 
-# ── Model Training ────────────────────────────────────────────────────────────
+# Model Training
 
 def train_model(df: pd.DataFrame = None, save: bool = True):
     """Train classifier on the provided DataFrame (or generate synthetic data)."""
@@ -166,7 +167,7 @@ def load_model():
     return joblib.load(MODEL_PATH), joblib.load(ENCODER_PATH)
 
 
-# ── Explainability (SHAP or Permutation Importance) ───────────────────────────
+# Explainability (SHAP or Permutation Importance)
 
 def explain_prediction(clf, X_row: pd.DataFrame, le: LabelEncoder) -> dict:
     """
@@ -211,7 +212,7 @@ def explain_prediction(clf, X_row: pd.DataFrame, le: LabelEncoder) -> dict:
     return top5
 
 
-# ── Public Prediction API ─────────────────────────────────────────────────────
+# Public Prediction API
 
 def predict(
     age, systolic_bp, diastolic_bp, blood_sugar,

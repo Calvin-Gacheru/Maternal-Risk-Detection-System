@@ -1,3 +1,4 @@
+# type: ignore
 """
 Database Layer — SQLite
 Tables: patients, visits, predictions, appointments, sms_log

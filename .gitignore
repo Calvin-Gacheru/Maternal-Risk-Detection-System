@@ -1,0 +1,5 @@
+__pychache__
+.venv
+.python-version
+uv.lock
+pyproject.toml

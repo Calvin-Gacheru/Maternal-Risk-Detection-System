@@ -1,3 +1,4 @@
+# type: ignore
 """
 Maternal Risk Detection System — Streamlit Dashboard
 Run with:  streamlit run app.py
