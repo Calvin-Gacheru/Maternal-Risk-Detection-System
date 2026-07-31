@@ -179,8 +179,8 @@ with st.sidebar:
 
     page = st.radio(
         "Navigate",
-        ["📊 Dashboard", "➕ New Visit", "👩 Patient Records",
-         "📅 Appointments", "📧 Email Log", "⚙️ Settings"],
+        ["Dashboard", "New Visit", "Patient Records",
+         "Appointments", "Email Log", "Settings"],
         label_visibility="collapsed",
     )
     st.divider()
@@ -197,9 +197,8 @@ with st.sidebar:
 
     st.markdown("""
     <div style="font-size:11px;color:#a5b4fc;margin-top:20px">
-    Built for Kenyan maternal health.<br>
-    Powered by XGBoost + SHAP.<br>
-    Email via SMTP.
+    Afya AI Labs<br>
+    Version 1.0.0
     </div>
     """, unsafe_allow_html=True)
 
@@ -299,7 +298,7 @@ def trend_chart(visits: list[dict], patient_name: str):
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE: DASHBOARD
 # ═══════════════════════════════════════════════════════════════════════════════
-if page == "📊 Dashboard":
+if page == "Dashboard":
     st.markdown('<div class="section-header">📊 Clinical Overview Dashboard</div>',
                 unsafe_allow_html=True)
 
@@ -402,7 +401,7 @@ if page == "📊 Dashboard":
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE: NEW VISIT
 # ═══════════════════════════════════════════════════════════════════════════════
-elif page == "➕ New Visit":
+elif page == "New Visit":
     st.markdown('<div class="section-header">➕ Record New Visit & AI Assessment</div>',
                 unsafe_allow_html=True)
 
@@ -620,8 +619,8 @@ elif page == "➕ New Visit":
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE: PATIENT RECORDS
 # ═══════════════════════════════════════════════════════════════════════════════
-elif page == "👩 Patient Records":
-    st.markdown('<div class="section-header">👩 Patient Records & History</div>',
+elif page == "Patient Records":
+    st.markdown('<div class="section-header">Patient Records & History</div>',
                 unsafe_allow_html=True)
 
     patients = db.list_patients()
@@ -700,7 +699,7 @@ elif page == "👩 Patient Records":
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE: APPOINTMENTS
 # ═══════════════════════════════════════════════════════════════════════════════
-elif page == "📅 Appointments":
+elif page == "Appointments":
     st.markdown('<div class="section-header">📅 Appointment Management</div>',
                 unsafe_allow_html=True)
 
@@ -790,10 +789,10 @@ elif page == "📅 Appointments":
                         )
                     st.success(f"✅ Appointment booked for {str(appt_date)}. Reminder email sent.")
 # ═══════════════════════════════════════════════════════════════════════════════
-# PAGE: SMS LOG
+# PAGE: EMAIL LOG
 # ═══════════════════════════════════════════════════════════════════════════════
-elif page == "📧 Email Log":
-    st.markdown('<div class="section-header">📧 Email Communication Log</div>',
+elif page == "Email Log":
+    st.markdown('<div class="section-header">Email Communication Log</div>',
                 unsafe_allow_html=True)
 
     logs = db.get_email_log()
@@ -821,7 +820,7 @@ elif page == "📧 Email Log":
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE: SETTINGS
 # ═══════════════════════════════════════════════════════════════════════════════
-elif page == "⚙️ Settings":
+elif page == "Settings":
     st.markdown('<div class="section-header">⚙️ System Settings</div>',
                 unsafe_allow_html=True)
 
@@ -900,23 +899,23 @@ elif page == "⚙️ Settings":
             st.success(f"✅ {n_demo} demo patients seeded!")
             st.rerun()
 
-    with tab_email:
-        st.markdown("""
-        **Configure SMTP credentials:**
+#     with tab_email:
+#         st.markdown("""
+#         **Configure SMTP credentials:**
 
-        Set these in a `.env` file in the project root:
-```env
-        SMTP_HOST=smtp.gmail.com
-        SMTP_PORT=587
-        SMTP_USERNAME=your_username@example.com
-        SMTP_PASSWORD=your_app_password
-        SMTP_USE_TLS=true
-        CLINIC_EMAIL=clinic@example.com
-```
+#         Set these in a `.env` file in the project root:
+# ```env
+#         SMTP_HOST=smtp.gmail.com
+#         SMTP_PORT=587
+#         SMTP_USERNAME=your_username@example.com
+#         SMTP_PASSWORD=your_app_password
+#         SMTP_USE_TLS=true
+#         CLINIC_EMAIL=clinic@example.com
+# ```
 
-        - Use an app-specific password if your provider requires 2FA (e.g. Gmail App Passwords)
-        - Without credentials, emails are printed to the terminal (mock mode)
-        """)
-        st.info("🔵 Current mode: **MOCK** (no SMTP credentials detected). "
-                "Emails are logged to the database and printed to terminal.")
+#         - Use an app-specific password if your provider requires 2FA (e.g. Gmail App Passwords)
+#         - Without credentials, emails are printed to the terminal (mock mode)
+#         """)
+#         st.info("🔵 Current mode: **MOCK** (no SMTP credentials detected). "
+#                 "Emails are logged to the database and printed to terminal.")
 
