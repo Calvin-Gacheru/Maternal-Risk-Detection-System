@@ -9,6 +9,8 @@ AI Risk Prediction Model
 
 import json
 import warnings
+from collections.abc import Mapping
+from functools import lru_cache
 from pathlib import Path
 
 import joblib
@@ -64,6 +66,17 @@ ACTION_MAP = {
         "Encourage hydration and balanced diet."
     ),
 }
+
+
+def _to_native(value):
+    """Convert numpy scalars and nested containers to plain Python types."""
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, Mapping):
+        return {str(k): _to_native(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_to_native(v) for v in value]
+    return value
 
 
 # Feature Engineering
@@ -159,8 +172,14 @@ def train_model(df: pd.DataFrame = None, save: bool = True):
     return clf, le
 
 
+@lru_cache(maxsize=1)
 def load_model():
-    """Load saved model and encoder, training if not found."""
+    """Load saved model and encoder, training if not found.
+
+    Cached because predict() calls this on every request; under the FastAPI
+    server that would otherwise re-read the pickles from disk per prediction.
+    Call load_model.cache_clear() after retraining to pick up the new weights.
+    """
     if not MODEL_PATH.exists() or not ENCODER_PATH.exists():
         print("No saved model found. Training now …")
         return train_model()
@@ -259,7 +278,7 @@ def predict(
 
     suggested_action = ACTION_MAP[risk_level]
 
-    return {
+    return _to_native({
         "risk_level":        risk_level,
         "risk_score":        risk_score,
         "probabilities":     probabilities,
@@ -267,7 +286,7 @@ def predict(
         "shap_reasons":      shap_reasons,
         "suggested_action":  suggested_action,
         "bp_velocity":       (systolic_bp - prev_systolic) if prev_systolic else 0,
-    }
+    })
 
 
 if __name__ == "__main__":

@@ -231,6 +231,58 @@ def get_latest_prediction(patient_id: str) -> dict | None:
     return None
 
 
+def get_risk_distribution() -> dict[str, int]:
+    """Count patients per risk tier, using only each patient's latest prediction."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT risk_level, COUNT(*) AS cnt FROM predictions
+               WHERE pred_id IN (
+                   SELECT MAX(pred_id) FROM predictions GROUP BY patient_id
+               )
+               GROUP BY risk_level"""
+        ).fetchall()
+    return {r["risk_level"]: r["cnt"] for r in rows}
+
+
+def get_dashboard_counts() -> dict[str, int]:
+    """Headline numbers for the dashboard cards, in a single connection."""
+    with get_conn() as conn:
+        patients = conn.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+        high_risk = conn.execute(
+            """SELECT COUNT(DISTINCT patient_id) FROM predictions
+               WHERE pred_id IN (
+                   SELECT MAX(pred_id) FROM predictions GROUP BY patient_id
+               )
+               AND risk_level='high risk'"""
+        ).fetchone()[0]
+        today_visits = conn.execute(
+            "SELECT COUNT(*) FROM visits WHERE visit_date=date('now')"
+        ).fetchone()[0]
+        pending_appts = conn.execute(
+            """SELECT COUNT(*) FROM appointments
+               WHERE status='scheduled' AND scheduled_date >= date('now')"""
+        ).fetchone()[0]
+    return {
+        "patients": patients,
+        "high_risk": high_risk,
+        "today_visits": today_visits,
+        "pending_appointments": pending_appts,
+    }
+
+
+def get_pending_appointments() -> list[dict]:
+    """Every still-scheduled appointment, oldest first — drives the attendance page."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT a.appt_id, a.scheduled_date, a.reason,
+                      p.full_name, p.patient_id, p.email, p.phone
+               FROM appointments a JOIN patients p ON a.patient_id = p.patient_id
+               WHERE a.status='scheduled'
+               ORDER BY a.scheduled_date"""
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def get_high_risk_patients() -> list[dict]:
     """Return patients whose latest prediction is high risk."""
     with get_conn() as conn:
