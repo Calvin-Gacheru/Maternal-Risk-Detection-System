@@ -1,22 +1,22 @@
-# 🤰 MamaGuard — Maternal Risk Detection System
+#  MamaGuard- Maternal Risk Detection System
 
 An AI-powered clinical decision support tool for community health workers and nurses. It predicts maternal health risks (Preeclampsia, Gestational Diabetes, Anemia), explains its reasoning, and keeps patients informed via SMS.
 
 ---
 
-## 🏗️ Architecture
+##  Architecture
 
 | Layer | Tool | Purpose |
 |---|---|---|
-| 🧠 Brain | XGBoost + SHAP | Risk prediction + explainability |
-| 🗄️ Memory | SQLite + Pandas | Patient records, predictions, appointments |
-| 🖥️ Face | Streamlit + Plotly | Clinical dashboard |
-| 📡 Nerve | Africa's Talking | Patient SMS (KE market) |
-| ⏰ Scheduler | APScheduler | Daily missed-appointment checks |
+|  Brain | XGBoost + SHAP | Risk prediction + explainability |
+| Memory | SQLite + Pandas | Patient records, predictions, appointments |
+| Face | Streamlit + Plotly | Clinical dashboard |
+| Nerve | Africa's Talking | Patient SMS (KE market) |
+| Scheduler | APScheduler | Daily missed-appointment checks |
 
 ---
 
-## 🚀 Quick Start
+##  Quick Start
 
 ### 1. Clone & Install
 
@@ -52,7 +52,7 @@ Open http://localhost:8501
 
 ---
 
-## 📊 Features
+##  Features
 
 ### Phase 1 — Data Entry with Real-time Validation
 - Smart patient onboarding (ID scan → history baseline)
@@ -83,7 +83,7 @@ Open http://localhost:8501
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 maternal_risk_system/
@@ -100,7 +100,7 @@ maternal_risk_system/
 
 ---
 
-## 🌐 Using Real Kaggle Data
+##  Using Real Kaggle Data
 
 1. Download from https://www.kaggle.com/datasets/csafrit2/maternal-health-risk-data
 2. Place `maternal_health_risk_data.csv` in the project folder
@@ -112,7 +112,7 @@ df = pd.read_csv("maternal_health_risk_data.csv")
 
 ---
 
-## 📱 SMS Templates
+## SMS Templates
 
 | Type | Recipient | Content |
 |---|---|---|
@@ -124,7 +124,7 @@ df = pd.read_csv("maternal_health_risk_data.csv")
 
 ---
 
-## 🔒 Privacy & Compliance
+##  Privacy & Compliance
 
 - **No clinical risk details sent to patients** — only supportive, positive messages
 - **SQLite stays local** — no cloud upload of patient records
@@ -133,7 +133,7 @@ df = pd.read_csv("maternal_health_risk_data.csv")
 
 ---
 
-## 📈 Model Performance (on synthetic data)
+##  Model Performance (on synthetic data)
 
 | Class | Precision | Recall | F1 |
 |---|---|---|---|
@@ -145,7 +145,7 @@ df = pd.read_csv("maternal_health_risk_data.csv")
 
 ---
 
-## 🛠️ Extending the System
+##  Extending the System
 
 - **FastAPI backend**: wrap `model.predict()` in an `/assess` POST endpoint
 - **Docker**: `docker build -t mamagaurd .` + `docker run -p 8501:8501 mamagaard`
