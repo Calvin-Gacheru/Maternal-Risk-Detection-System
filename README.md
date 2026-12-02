@@ -2,6 +2,17 @@
 
 An AI-powered clinical decision support tool for community health workers and nurses. It predicts maternal health risks (Preeclampsia, Gestational Diabetes, Anemia), explains its reasoning, and keeps patients informed via SMS.
 
+<!-- model-card:start -->
+> **Model card · B-01** · [see it on my portfolio](https://calvin-gacheru.github.io/MyPortfolio/#work)
+>
+> | | |
+> |---|---|
+> | **Task** | Flag high-risk pregnancies (preeclampsia, gestational diabetes, anaemia) earlier, in a way clinicians can trust. |
+> | **Method** | A risk-scoring model on patient vitals with SHAP explaining every prediction, WHO-aligned action plans, and automated SMS reminders via Africa's Talking. |
+> | **Result** | High-risk F1 of about 0.88 (recall about 0.87) on a synthetic dataset mirroring the Kaggle maternal-health data, with an explanation attached to every flag. |
+> | **Limits** | Trained and scored on synthetic data; not clinically validated. |
+<!-- model-card:end -->
+
 ---
 
 ##  Architecture
