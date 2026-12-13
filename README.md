@@ -1,4 +1,4 @@
-#  MamaGuard- Maternal Risk Detection System
+# MamaGuard: Maternal Risk Detection System
 
 An AI-powered clinical decision support tool for community health workers and nurses. It predicts maternal health risks (Preeclampsia, Gestational Diabetes, Anemia), explains its reasoning, and keeps patients informed via SMS.
 
